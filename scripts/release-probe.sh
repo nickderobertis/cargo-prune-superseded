@@ -174,7 +174,7 @@ value="${fields#\"max_stable_version\":}"
 version="${value#\"}"
 version="${version%\"}"
 readonly STABLE_SEMVER='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-if ! printf '%s\n' "$version" | grep -Eq "$STABLE_SEMVER"; then
+if ! grep -Eq "$STABLE_SEMVER" <<<"$version"; then
     refuse "crates.io answered '$version' for $identifier, which is not a stable semantic version" \
         "re-ask once crates.io answers a version; nothing about a release has been established"
 fi
