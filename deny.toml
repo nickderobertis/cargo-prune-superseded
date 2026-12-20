@@ -5,6 +5,9 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained notice for chrono, not a vulnerability, with no fixed release; it comes only through onebudgetspec-core, so remove this once that drops chrono" },
+]
 
 [licenses]
 version = 2
