@@ -11,7 +11,7 @@
     "tools",
     "coverage"
   ],
-  "//": "Offline checks of the repository's wiring and gate tooling: the release workflow and its configuration, the release probe, the CI contexts governance requires, the project-boundary check, the coverage script and the MSRV script.",
+  "//": "Offline checks of the repository's wiring and gate tooling: the release workflow and its configuration, the release probe, the CI contexts governance requires, the project-boundary check, the coverage script, the MSRV script, and the budget-measurement wiring. Every budgets file and Nx project configuration is an input, so a change to one selects these checks without an edge to the type:e2e projects that hold them.",
   "targets": {
     "format": {
       "executor": "nx:run-commands",
@@ -57,7 +57,11 @@
       "{workspaceRoot}/crates/*/Cargo.toml",
       "{workspaceRoot}/justfile",
       "{workspaceRoot}/oneharness.toml",
-      "{workspaceRoot}/gh-secrets.json"
+      "{workspaceRoot}/gh-secrets.json",
+      "{workspaceRoot}/**/budgets.yaml",
+      "{workspaceRoot}/**/budgets.yml",
+      "{workspaceRoot}/**/project.json",
+      "{workspaceRoot}/nx.json"
     ]
   }
 }

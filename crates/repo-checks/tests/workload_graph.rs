@@ -339,6 +339,44 @@ fn audit(workspace: &Path, measurements: &[Entry]) -> Vec<String> {
         problems.extend(audit_entry(workspace, entry, &targets, &ci));
     }
     problems.extend(audit_collectors(workspace, measurements, &ci));
+    problems.extend(audit_inputs(workspace));
+    problems
+}
+
+/// The files this audit reads that no edge from repo-checks reaches: every budgets file
+/// and every Nx project configuration and its defaults. As workspace inputs of
+/// repo-checks they select it in the affected tier; an edge to the `type:e2e` projects
+/// holding them is forbidden.
+const AUDITED_INPUTS: &[&str] = &[
+    "{workspaceRoot}/**/budgets.yaml",
+    "{workspaceRoot}/**/budgets.yml",
+    "{workspaceRoot}/**/project.json",
+    "{workspaceRoot}/nx.json",
+];
+
+/// repo-checks' `default` inputs, which its `test` target reads, hold `AUDITED_INPUTS`.
+fn audit_inputs(workspace: &Path) -> Vec<String> {
+    let project: Value = serde_json::from_slice(
+        &std::fs::read(workspace.join("crates/repo-checks/project.json")).unwrap(),
+    )
+    .unwrap();
+    let test_inputs = &project["targets"]["test"]["inputs"];
+    let default = &project["namedInputs"]["default"];
+    let mut problems = Vec::new();
+    if !test_inputs
+        .as_array()
+        .is_some_and(|inputs| inputs.iter().any(|input| input == "default"))
+    {
+        problems.push("repo-checks' test target does not read its default inputs".to_owned());
+    }
+    for input in AUDITED_INPUTS {
+        if !default
+            .as_array()
+            .is_some_and(|inputs| inputs.iter().any(|value| value == input))
+        {
+            problems.push(format!("repo-checks' default inputs do not hold {input}"));
+        }
+    }
     problems
 }
 
@@ -924,5 +962,115 @@ fn a_budgets_file_listed_as_unmeasured_that_ci_checks_fails() {
         [format!(
             "cargo-prune-superseded-workload:workload checks {WORKLOAD_BUDGETS}, but MEASUREMENTS does not name cargo-prune-superseded-workload:workload as measuring it"
         )]
+    );
+}
+
+/// The projects `nx affected` selects between two commits of `workspace`.
+fn affected_projects(workspace: &Path, base: &str, head: &str) -> Vec<String> {
+    let output = Command::new(root().join("node_modules/.bin/nx"))
+        .current_dir(workspace)
+        .env("NX_DAEMON", "false")
+        .args(["show", "projects", "--affected", "--json"])
+        .arg(format!("--base={base}"))
+        .arg(format!("--head={head}"))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// Commits a baseline, then each change on its own, returning the commit before and after.
+fn commit_change(workspace: &Path, relative: &str, change: impl FnOnce(&Path)) -> (String, String) {
+    let base = git(workspace, &["rev-parse", "HEAD"]);
+    change(&workspace.join(relative));
+    git(workspace, &["add", "-A"]);
+    git(
+        workspace,
+        &["commit", "--quiet", "-m", "chore: affected fixture change"],
+    );
+    (base, git(workspace, &["rev-parse", "HEAD"]))
+}
+
+fn append(path: &Path, text: &str) {
+    std::fs::write(path, std::fs::read_to_string(path).unwrap() + text).unwrap();
+}
+
+#[test]
+fn budgets_and_nx_configuration_changes_select_this_check() {
+    let scratch = copy_tree();
+    let workspace = scratch.path();
+    git(
+        workspace,
+        &[
+            "commit",
+            "--quiet",
+            "-m",
+            "chore: affected fixture baseline",
+        ],
+    );
+    let (base, head) = commit_change(workspace, WORKLOAD_BUDGETS, |path| {
+        append(path, "# Budgets-only change.\n");
+    });
+    assert!(
+        affected_projects(workspace, &base, &head).contains(&"repo-checks".to_owned()),
+        "a budgets-only change must select repo-checks"
+    );
+    let (base, head) = commit_change(workspace, WORKLOAD_PROJECT, |path| {
+        edit(
+            path.parent().unwrap(),
+            "project.json",
+            "\"projectType\": \"library\",",
+            "\"projectType\": \"library\",\n  \"//\": \"Project-only change.\",",
+        );
+    });
+    assert!(
+        affected_projects(workspace, &base, &head).contains(&"repo-checks".to_owned()),
+        "a workload project.json-only change must select repo-checks"
+    );
+    let (base, head) = commit_change(
+        workspace,
+        "crates/cargo-prune-superseded/src/lib.rs",
+        |path| append(path, "\n// Source-only change.\n"),
+    );
+    assert!(
+        !affected_projects(workspace, &base, &head).contains(&"repo-checks".to_owned()),
+        "a source-only change must not select repo-checks"
+    );
+}
+
+#[test]
+fn dropping_the_audited_inputs_fails_and_deselects_this_check() {
+    let scratch = copy_tree();
+    let workspace = scratch.path();
+    for input in AUDITED_INPUTS {
+        edit(
+            workspace,
+            "crates/repo-checks/project.json",
+            &format!(",\n      \"{input}\""),
+            "",
+        );
+    }
+    assert_eq!(
+        audit(workspace, MEASUREMENTS),
+        AUDITED_INPUTS
+            .iter()
+            .map(|input| format!("repo-checks' default inputs do not hold {input}"))
+            .collect::<Vec<_>>()
+    );
+    git(workspace, &["add", "-A"]);
+    git(
+        workspace,
+        &["commit", "--quiet", "-m", "chore: inputs dropped"],
+    );
+    let (base, head) = commit_change(workspace, WORKLOAD_BUDGETS, |path| {
+        append(path, "# Budgets-only change.\n");
+    });
+    assert!(
+        !affected_projects(workspace, &base, &head).contains(&"repo-checks".to_owned()),
+        "without the inputs a budgets-only change no longer selects repo-checks"
     );
 }
