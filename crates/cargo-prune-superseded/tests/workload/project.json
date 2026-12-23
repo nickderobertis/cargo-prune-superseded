@@ -39,12 +39,13 @@
       "executor": "nx:run-commands",
       "cache": false,
       "outputs": [
-        "{workspaceRoot}/dist/prune-workload"
+        "{workspaceRoot}/dist/prune-workload",
+        "{workspaceRoot}/dist/budget-reports"
       ],
       "options": {
         "commands": [
           "cargo test --locked -p cargo-prune-superseded-workload --test journeys",
-          "bunx onebudgetspec check crates/cargo-prune-superseded/tests/workload/budgets.yaml"
+          "bunx onebudgetspec check crates/cargo-prune-superseded/tests/workload/budgets.yaml --save-results dist/budget-reports/prune-workload.json"
         ],
         "parallel": false
       }
