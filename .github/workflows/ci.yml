@@ -76,6 +76,12 @@ jobs:
       - run: just bootstrap
       - run: just check all
       - run: just workload
+      # The workload's saved budget report, whatever its verdict, for budget-results.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: budget-check-results-check-all
+          path: dist/budget-reports/
 
   # The end-user install path on every platform (crates/cargo-prune-superseded-install/smoke.sh).
   install:
@@ -153,6 +159,35 @@ jobs:
           for result in $OTHERS; do
             [ "$result" = success ] || { echo "::error::a gate job ended '$result': $OTHERS" >&2; exit 1; }
           done
+
+  # Collects the budget reports the measuring jobs saved, however they ended. It runs and
+  # fails on no budget, so it is not a required check and `check` does not need it. Only
+  # check-all measures one, on the release pull request; on any other pull request the
+  # report names prune-superseded-pass-seconds as not measured. Pushes to main collect in
+  # budget-history.yml, which no later push cancels.
+  budget-results:
+    needs: [check-all]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    # One comment writer per pull request: the host has no atomic comment create.
+    concurrency:
+      group: budget-report-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      # Full history: onevcs proves each saved base commit's ancestry from the checkout.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Collect saved budget results (only the release pull request measures one)
+        uses: nickderobertis/onebudgetspec-github-action@v0.5.0
+        with:
+          token: ${{ github.token }}
+          collect-only: true
+          saved-results-artifacts: budget-check-results-*
 
   # The LLM-judge tier, diff-scoped: a required check separate from `check`. It needs the
   # harness credential and fails fast without it; fork pull requests wait for maintainer

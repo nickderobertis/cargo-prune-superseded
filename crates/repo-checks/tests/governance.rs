@@ -101,7 +101,8 @@ fn check_aggregates_every_other_gating_job() {
     let others: Vec<&str> = jobs
         .keys()
         .map(|id| id.as_str().expect("a job id"))
-        .filter(|id| !["check", "llmlint"].contains(id))
+        // budget-results collects budget reports and gates nothing.
+        .filter(|id| !["check", "llmlint", "budget-results"].contains(id))
         .collect();
     assert_eq!(
         needs, others,
