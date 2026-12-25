@@ -204,7 +204,7 @@ const MEASUREMENTS: &[Entry] = &[Entry {
 }];
 
 /// The collector's action, and the artifact names a measuring job uploads under.
-const COLLECTOR_ACTION: &str = "nickderobertis/onebudgetspec-github-action@v0.5.0";
+const COLLECTOR_ACTION: &str = "nickderobertis/onebudgetspec-github-action@v1";
 const ARTIFACT_PREFIX: &str = "budget-check-results-";
 
 /// Directory names the action never reads production budgets from.
