@@ -183,7 +183,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Collect saved budget results (only the release pull request measures one)
-        uses: nickderobertis/onebudgetspec-github-action@v0.5.0
+        uses: nickderobertis/onebudgetspec-github-action@v1
         with:
           token: ${{ github.token }}
           collect-only: true
